@@ -227,4 +227,14 @@ mod tests {
         let dir_files = find_files(&path.to_path_buf()).unwrap();
         assert_eq!(dir_files, vec![path])
     }
+
+    #[test]
+    fn rejects_non_js_file_as_starting_point() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("sample.css");
+        fs::write(&path, "").unwrap();
+
+        let dir_files = find_files(&path.to_path_buf()).unwrap();
+        assert_eq!(dir_files, vec![] as Vec<PathBuf>)
+    }
 }
