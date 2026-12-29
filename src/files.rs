@@ -6,7 +6,7 @@ use std::{
 };
 
 const EXPECTED_EXTENSIONS: [&str; 3] = ["js", "mjs", "cjs"];
-const EXCLUSION_DIR_LIST: [&str; 1] = ["node_modules"];
+const EXCLUSION_DIR_LIST: [&str; 2] = ["node_modules", ".git"];
 
 pub fn read_file(file_path: &Path) -> Result<String, Error> {
     fs::read_to_string(file_path)
@@ -172,11 +172,17 @@ mod tests {
         let js_path = dir.path().join("sample.js");
         fs::write(&js_path, "js_content").unwrap();
 
-        let sub_dir_path = dir.path().join("node_modules");
-        fs::create_dir(&sub_dir_path).unwrap();
+        let node_modules_path = dir.path().join("node_modules");
+        fs::create_dir(&node_modules_path).unwrap();
 
-        let node_modules_path = sub_dir_path.join("node-module-sample.js");
-        fs::write(&node_modules_path, "node_module_sample_content").unwrap();
+        let node_modules_file_path = node_modules_path.join("node-module-sample.js");
+        fs::write(&node_modules_file_path, "node_module_sample_content").unwrap();
+
+        let dot_git_path = dir.path().join(".git");
+        fs::create_dir(&dot_git_path).unwrap();
+
+        let dot_git_file_path = dot_git_path.join("git-sample.js");
+        fs::write(&dot_git_file_path, "git_sample_content").unwrap();
 
         let expected_files = vec![js_path];
         let dir_files = find_files(dir.path()).unwrap();
