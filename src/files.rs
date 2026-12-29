@@ -12,9 +12,22 @@ pub fn read_file(file_path: &Path) -> Result<String, Error> {
     fs::read_to_string(file_path)
 }
 
-pub fn find_files(root_dir: &Path) -> Result<Vec<PathBuf>, Error> {
-    let mut dirs_to_search = vec![root_dir.to_path_buf()];
+fn is_valid_file(file_path: &Path) -> bool {
+    EXPECTED_EXTENSIONS
+        .iter()
+        .any(|&ext| Some(OsStr::new(ext)) == file_path.extension())
+}
+
+pub fn find_files(root: &Path) -> Result<Vec<PathBuf>, Error> {
+    let mut dirs_to_search = vec![root.to_path_buf()];
     let mut file_paths: Vec<PathBuf> = vec![];
+
+    if root.is_file() {
+        if is_valid_file(root) {
+            file_paths.push(root.to_path_buf());
+        }
+        return Ok(file_paths);
+    }
 
     while let Some(dir) = dirs_to_search.pop() {
         let entries = fs::read_dir(dir)?;
@@ -33,14 +46,8 @@ pub fn find_files(root_dir: &Path) -> Result<Vec<PathBuf>, Error> {
                 }
 
                 dirs_to_search.push(file_path);
-            } else if file_type.is_file() {
-                let is_valid_file = EXPECTED_EXTENSIONS
-                    .iter()
-                    .any(|&ext| Some(OsStr::new(ext)) == file_path.extension());
-
-                if is_valid_file {
-                    file_paths.push(file_path);
-                }
+            } else if file_type.is_file() && is_valid_file(&file_path) {
+                file_paths.push(file_path);
             }
         }
     }
@@ -209,5 +216,15 @@ mod tests {
         let dir_files = find_files(sub_dir_path.as_path()).unwrap();
 
         assert_eq!(dir_files, vec![] as Vec<PathBuf>);
+    }
+
+    #[test]
+    fn works_with_single_file_as_starting_point() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("sample.js");
+        fs::write(&path, "console.log('hello world!')").unwrap();
+
+        let dir_files = find_files(&path.to_path_buf()).unwrap();
+        assert_eq!(dir_files, vec![path])
     }
 }
