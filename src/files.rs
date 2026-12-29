@@ -6,7 +6,7 @@ use std::{
 };
 
 const EXPECTED_EXTENSIONS: [&str; 3] = ["js", "mjs", "cjs"];
-const EXCLUSION_DIR_LIST: [&str; 2] = ["node_modules", ".git"];
+const EXCLUSION_DIR_LIST: [&str; 4] = ["node_modules", ".git", "build", "dist"];
 
 pub fn read_file(file_path: &Path) -> Result<String, Error> {
     fs::read_to_string(file_path)
@@ -236,6 +236,18 @@ mod tests {
 
         let dot_git_file_path = dot_git_path.join("git-sample.js");
         fs::write(&dot_git_file_path, "git_sample_content").unwrap();
+
+        let dist_path = dir.path().join("dist");
+        fs::create_dir(&dist_path).unwrap();
+
+        let dist_file_path = dist_path.join("dist-sample.js");
+        fs::write(&dist_file_path, "dist_content").unwrap();
+
+        let build_path = dir.path().join("build");
+        fs::create_dir(&build_path).unwrap();
+
+        let build_file_path = build_path.join("build-sample.js");
+        fs::write(&build_file_path, "build_sample_content").unwrap();
 
         let expected_files = vec![js_path];
         let report = find_files(dir.path());
