@@ -204,7 +204,7 @@ mod tests {
         std::os::windows::fs::symlink_file(js_path, sub_dir_path.join("symlink.js")).unwrap();
 
         #[cfg(unix)]
-        std::os::unix::fs::symlink_file(js_path, sub_dir_path.join("symlink.js")).unwrap();
+        std::os::unix::fs::symlink(js_path, sub_dir_path.join("symlink.js")).unwrap();
 
         let dir_files = find_files(sub_dir_path.as_path()).unwrap();
 
