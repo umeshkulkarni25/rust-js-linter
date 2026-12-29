@@ -30,7 +30,7 @@ pub struct FileExtractionReport {
     pub failures: Vec<ExtractionError>,
 }
 
-pub fn find_files(root: &Path) -> Result<FileExtractionReport, Error> {
+pub fn find_files(root: &Path) -> FileExtractionReport {
     let mut dirs_to_search = vec![root.to_path_buf()];
     let mut valid_files: Vec<PathBuf> = vec![];
     let mut failures: Vec<ExtractionError> = vec![];
@@ -39,10 +39,10 @@ pub fn find_files(root: &Path) -> Result<FileExtractionReport, Error> {
         if is_valid_file(root) {
             valid_files.push(root.to_path_buf());
         }
-        return Ok(FileExtractionReport {
+        return FileExtractionReport {
             valid_files,
             failures,
-        });
+        };
     }
 
     while let Some(dir) = dirs_to_search.pop() {
@@ -95,10 +95,10 @@ pub fn find_files(root: &Path) -> Result<FileExtractionReport, Error> {
         }
     }
 
-    Ok(FileExtractionReport {
+    FileExtractionReport {
         valid_files,
         failures,
-    })
+    }
 }
 
 #[cfg(test)]
@@ -137,7 +137,7 @@ mod tests {
 
         fs::write(&path, "console.log('hello world!')").unwrap();
 
-        let report = find_files(dir.path()).unwrap();
+        let report = find_files(dir.path());
         assert_eq!(report.valid_files, vec![path])
     }
 
@@ -153,7 +153,7 @@ mod tests {
         let css_content = "//i am a css file";
         fs::write(&css_path, css_content).unwrap();
 
-        let report = find_files(dir.path()).unwrap();
+        let report = find_files(dir.path());
         assert_eq!(report.valid_files, vec![js_path])
     }
 
@@ -176,7 +176,7 @@ mod tests {
         let mut expected_files = vec![js_path, cjs_path, mjs_path];
         expected_files.sort();
 
-        let mut report = find_files(dir.path()).unwrap();
+        let mut report = find_files(dir.path());
         report.valid_files.sort();
 
         assert_eq!(report.valid_files, expected_files);
@@ -192,7 +192,7 @@ mod tests {
         let no_ext_path = dir.path().join(".gitignore");
         fs::write(&no_ext_path, "nb_ext_content").unwrap();
 
-        let report = find_files(dir.path()).unwrap();
+        let report = find_files(dir.path());
         assert_eq!(report.valid_files, vec![js_path]);
     }
 
@@ -212,7 +212,7 @@ mod tests {
         let mut expected_files = vec![js_path, nested_js_path];
         expected_files.sort();
 
-        let mut report = find_files(dir.path()).unwrap();
+        let mut report = find_files(dir.path());
         report.valid_files.sort();
 
         assert_eq!(report.valid_files, expected_files);
@@ -238,12 +238,13 @@ mod tests {
         fs::write(&dot_git_file_path, "git_sample_content").unwrap();
 
         let expected_files = vec![js_path];
-        let report = find_files(dir.path()).unwrap();
+        let report = find_files(dir.path());
 
         assert_eq!(report.valid_files, expected_files);
     }
 
     #[test]
+    #[cfg(unix)]
     fn doesnt_follow_symlink() {
         let dir = tempdir().unwrap();
 
@@ -253,14 +254,9 @@ mod tests {
         let sub_dir_path = dir.path().join("sub-dir");
         fs::create_dir(&sub_dir_path).unwrap();
 
-        #[cfg(windows)]
-        std::os::windows::fs::symlink_file(js_path, sub_dir_path.join("symlink.js")).unwrap();
-
-        #[cfg(unix)]
         std::os::unix::fs::symlink(js_path, sub_dir_path.join("symlink.js")).unwrap();
 
-        let report = find_files(sub_dir_path.as_path()).unwrap();
-
+        let report = find_files(sub_dir_path.as_path());
         assert_eq!(report.valid_files, vec![] as Vec<PathBuf>);
     }
 
@@ -270,7 +266,7 @@ mod tests {
         let path = dir.path().join("sample.js");
         fs::write(&path, "console.log('hello world!')").unwrap();
 
-        let report = find_files(&path.to_path_buf()).unwrap();
+        let report = find_files(&path.to_path_buf());
         assert_eq!(report.valid_files, vec![path])
     }
 
@@ -280,7 +276,7 @@ mod tests {
         let path = dir.path().join("sample.css");
         fs::write(&path, "").unwrap();
 
-        let report = find_files(&path.to_path_buf()).unwrap();
+        let report = find_files(&path.to_path_buf());
         assert_eq!(report.valid_files, vec![] as Vec<PathBuf>)
     }
     #[test]
@@ -299,7 +295,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(&sub_dir_path, fs::Permissions::from_mode(0o000)).unwrap();
 
-        let report = find_files(dir.path()).unwrap();
+        let report = find_files(dir.path());
         assert_eq!(report.valid_files, vec![path]);
 
         assert_eq!(report.failures.len(), 1);
