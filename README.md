@@ -8,16 +8,27 @@ standard library where a crate would be quicker.
 
 ## Status
 
-Early days: it can't lint anything yet. The current milestone is finding and
-reading JavaScript files.
+Early days: it can't lint anything yet. It can find and read JavaScript files,
+which completes the first milestone.
 
 - [x] Read a file, reporting an error if it can't be read
 - [x] Find `.js`, `.mjs` and `.cjs` files in a folder
-- [ ] Search subfolders, skipping `node_modules`, `.git`, `dist` and `build`
-- [ ] Command line: print the path and byte count of every file found
+- [x] Search subfolders, skipping `node_modules`, `.git`, `dist` and `build`
+- [x] Report files and folders that can't be read, and carry on with the rest
+- [x] Command line: print the path and byte count of every file found
 
-Next is a tokenizer for a small slice of JavaScript, enough for
+The next milestone is a tokenizer for a small slice of JavaScript, enough for
 `console.log("hi")`.
+
+## Usage
+
+```sh
+cargo run -- <path>
+```
+
+`<path>` is a folder or a single file. For now, this prints the path and byte
+count of each JavaScript file. Errors go to stderr, and the exit code is 1 if
+anything couldn't be read. Symlinks inside a folder are not followed.
 
 ## How it will work
 
