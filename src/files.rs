@@ -20,8 +20,8 @@ fn is_valid_file(file_path: &Path) -> bool {
 
 #[derive(Debug)]
 pub struct ExtractionError {
-    pub file_path: PathBuf,
-    pub error_message: Error,
+    pub path: PathBuf,
+    pub error: Error,
 }
 
 #[derive(Debug)]
@@ -33,7 +33,7 @@ pub struct FileExtractionReport {
 pub fn find_files(root: &Path) -> Result<FileExtractionReport, Error> {
     let mut dirs_to_search = vec![root.to_path_buf()];
     let mut valid_files: Vec<PathBuf> = vec![];
-    let failures: Vec<ExtractionError> = vec![];
+    let mut failures: Vec<ExtractionError> = vec![];
 
     if root.is_file() {
         if is_valid_file(root) {
@@ -46,10 +46,37 @@ pub fn find_files(root: &Path) -> Result<FileExtractionReport, Error> {
     }
 
     while let Some(dir) = dirs_to_search.pop() {
-        let entries = fs::read_dir(dir)?;
+        let entries = match fs::read_dir(&dir) {
+            Ok(e) => e,
+            Err(err) => {
+                failures.push(ExtractionError {
+                    path: dir,
+                    error: err,
+                });
+                continue;
+            }
+        };
         for entry in entries {
-            let entry = entry?;
-            let file_type = entry.file_type()?;
+            let entry = match entry {
+                Ok(e) => e,
+                Err(err) => {
+                    failures.push(ExtractionError {
+                        path: dir.clone(),
+                        error: err,
+                    });
+                    continue;
+                }
+            };
+            let file_type = match entry.file_type() {
+                Ok(e) => e,
+                Err(err) => {
+                    failures.push(ExtractionError {
+                        path: entry.path(),
+                        error: err,
+                    });
+                    continue;
+                }
+            };
             let file_path = entry.path();
 
             if file_type.is_dir() {
@@ -255,5 +282,29 @@ mod tests {
 
         let report = find_files(&path.to_path_buf()).unwrap();
         assert_eq!(report.valid_files, vec![] as Vec<PathBuf>)
+    }
+    #[test]
+    #[cfg(unix)]
+    fn continues_past_unreadable_folder() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("sample.js");
+        fs::write(&path, "").unwrap();
+
+        let sub_dir_path = dir.path().join("sub-dir");
+        fs::create_dir(&sub_dir_path).unwrap();
+
+        let nested_js_path = sub_dir_path.join("nested-sample.js");
+        fs::write(&nested_js_path, "nested_js_content").unwrap();
+
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&sub_dir_path, fs::Permissions::from_mode(0o000)).unwrap();
+
+        let report = find_files(dir.path()).unwrap();
+        assert_eq!(report.valid_files, vec![path]);
+
+        assert_eq!(report.failures.len(), 1);
+        assert_eq!(report.failures[0].error.kind(), ErrorKind::PermissionDenied);
+
+        fs::set_permissions(&sub_dir_path, fs::Permissions::from_mode(0o755)).unwrap();
     }
 }
