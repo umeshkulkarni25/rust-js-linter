@@ -1,6 +1,6 @@
 use std::{
     ffi::OsStr,
-    fs,
+    fs::{self},
     io::Error,
     path::{Path, PathBuf},
 };
@@ -11,19 +11,28 @@ pub fn read_file(file_path: &Path) -> Result<String, Error> {
     fs::read_to_string(file_path)
 }
 
-pub fn find_files(dir_path: &Path) -> Result<Vec<PathBuf>, Error> {
-    let entries = fs::read_dir(dir_path)?;
+pub fn find_files(root_dir: &Path) -> Result<Vec<PathBuf>, Error> {
+    let mut dirs_to_search = vec![root_dir.to_path_buf()];
     let mut file_paths: Vec<PathBuf> = vec![];
 
-    for entry in entries {
-        let file_path = entry?.path();
+    while let Some(dir) = dirs_to_search.pop() {
+        let entries = fs::read_dir(dir)?;
+        for entry in entries {
+            let entry = entry?;
+            let file_type = entry.file_type()?;
+            let file_path = entry.path();
 
-        let is_valid_file = EXPECTED_EXTENSIONS
-            .iter()
-            .any(|&ext| Some(OsStr::new(ext)) == file_path.extension());
+            if file_type.is_dir() {
+                dirs_to_search.push(file_path);
+            } else {
+                let is_valid_file = EXPECTED_EXTENSIONS
+                    .iter()
+                    .any(|&ext| Some(OsStr::new(ext)) == file_path.extension());
 
-        if is_valid_file {
-            file_paths.push(file_path);
+                if is_valid_file {
+                    file_paths.push(file_path);
+                }
+            }
         }
     }
 
@@ -63,9 +72,9 @@ mod tests {
     fn finds_single_files_in_provided_dir() {
         let dir = tempdir().unwrap();
         let path = dir.path().join("sample.js");
-    
+
         fs::write(&path, "console.log('hello world!')").unwrap();
-        
+
         let dir_files = find_files(dir.path()).unwrap();
         assert_eq!(dir_files, vec![path])
     }
@@ -123,5 +132,27 @@ mod tests {
 
         let dir_files = find_files(dir.path()).unwrap();
         assert_eq!(dir_files, vec![js_path]);
+    }
+
+    #[test]
+    fn fetches_nested_files_from_subfolders() {
+        let dir = tempdir().unwrap();
+
+        let js_path = dir.path().join("sample.js");
+        fs::write(&js_path, "js_content").unwrap();
+
+        let sub_dir_path = dir.path().join("sub-dir");
+        fs::create_dir(&sub_dir_path).unwrap();
+
+        let nested_js_path = sub_dir_path.join("nested-sample.js");
+        fs::write(&nested_js_path, "nested_js_content").unwrap();
+
+        let mut expected_files = vec![js_path, nested_js_path];
+        expected_files.sort();
+
+        let mut dir_files = find_files(dir.path()).unwrap();
+        dir_files.sort();
+
+        assert_eq!(dir_files, expected_files);
     }
 }
