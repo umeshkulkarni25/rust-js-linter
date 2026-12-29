@@ -315,4 +315,14 @@ mod tests {
 
         fs::set_permissions(&sub_dir_path, fs::Permissions::from_mode(0o755)).unwrap();
     }
+
+    #[test]
+    fn reports_missing_root_as_failure() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("non-existent");
+        let result = find_files(path.as_path());
+        assert!(result.valid_files.is_empty());
+        assert_eq!(result.failures.len(), 1);
+        assert_eq!(result.failures[0].error.kind(), ErrorKind::NotFound);
+    }
 }
