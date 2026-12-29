@@ -56,12 +56,12 @@ Add a module only when its milestone starts.
 - Skip `node_modules`, `.git`, `dist` and `build` without entering them.
 - Don't follow symlinks.
 
-## Current milestone: 1, files
+## Current milestone: 2, tokenizer
 
-`cargo run -- <path>` prints the path and byte count of every JS file under
-`<path>`, which can be a folder or a single file.
+A tokenizer for a tiny slice of JS, enough for `console.log("hi")`.
 
-Next: 2, a tokenizer for a tiny slice of JS, enough for `console.log("hi")`.
+Done: 1, files. `cargo run -- <path>` prints the path and byte count of every JS
+file under `<path>`, which can be a folder or a single file.
 
 ## Environment
 
