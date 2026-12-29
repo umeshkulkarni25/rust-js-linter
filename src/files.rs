@@ -6,6 +6,7 @@ use std::{
 };
 
 const EXPECTED_EXTENSIONS: [&str; 3] = ["js", "mjs", "cjs"];
+const EXCLUSION_DIR_LIST: [&str; 1] = ["node_modules"];
 
 pub fn read_file(file_path: &Path) -> Result<String, Error> {
     fs::read_to_string(file_path)
@@ -23,6 +24,14 @@ pub fn find_files(root_dir: &Path) -> Result<Vec<PathBuf>, Error> {
             let file_path = entry.path();
 
             if file_type.is_dir() {
+                let dir_name = entry.file_name();
+                let should_exclude = EXCLUSION_DIR_LIST
+                    .iter()
+                    .any(|&dir_to_exclude| dir_to_exclude == dir_name);
+                if should_exclude {
+                    continue;
+                }
+
                 dirs_to_search.push(file_path);
             } else {
                 let is_valid_file = EXPECTED_EXTENSIONS
@@ -152,6 +161,25 @@ mod tests {
 
         let mut dir_files = find_files(dir.path()).unwrap();
         dir_files.sort();
+
+        assert_eq!(dir_files, expected_files);
+    }
+
+    #[test]
+    fn ignores_dirs_from_exclusion_list() {
+        let dir = tempdir().unwrap();
+
+        let js_path = dir.path().join("sample.js");
+        fs::write(&js_path, "js_content").unwrap();
+
+        let sub_dir_path = dir.path().join("node_modules");
+        fs::create_dir(&sub_dir_path).unwrap();
+
+        let node_modules_path = sub_dir_path.join("node-module-sample.js");
+        fs::write(&node_modules_path, "node_module_sample_content").unwrap();
+
+        let expected_files = vec![js_path];
+        let dir_files = find_files(dir.path()).unwrap();
 
         assert_eq!(dir_files, expected_files);
     }
