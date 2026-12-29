@@ -1,0 +1,127 @@
+use std::{
+    ffi::OsStr,
+    fs,
+    io::Error,
+    path::{Path, PathBuf},
+};
+
+const EXPECTED_EXTENSIONS: [&str; 3] = ["js", "mjs", "cjs"];
+
+pub fn read_file(file_path: &Path) -> Result<String, Error> {
+    fs::read_to_string(file_path)
+}
+
+pub fn find_files(dir_path: &Path) -> Result<Vec<PathBuf>, Error> {
+    let entries = fs::read_dir(dir_path)?;
+    let mut file_paths: Vec<PathBuf> = vec![];
+
+    for entry in entries {
+        let file_path = entry?.path();
+
+        let is_valid_file = EXPECTED_EXTENSIONS
+            .iter()
+            .any(|&ext| Some(OsStr::new(ext)) == file_path.extension());
+
+        if is_valid_file {
+            file_paths.push(file_path);
+        }
+    }
+
+    Ok(file_paths)
+}
+
+#[cfg(test)]
+mod tests {
+
+    use std::io::ErrorKind;
+
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn returns_file_content() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("sample.txt");
+
+        let write_content = "hello world!";
+        fs::write(&path, write_content).unwrap();
+
+        let read_content = read_file(&path).unwrap();
+        assert_eq!(read_content, write_content);
+    }
+
+    #[test]
+    fn missing_file_returns_not_found() {
+        let dir = tempdir().unwrap();
+        let path: PathBuf = dir.path().join("random_path");
+
+        let err = read_file(&path).unwrap_err();
+        assert_eq!(err.kind(), ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn finds_single_files_in_provided_dir() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("sample.js");
+    
+        fs::write(&path, "console.log('hello world!')").unwrap();
+        
+        let dir_files = find_files(dir.path()).unwrap();
+        assert_eq!(dir_files, vec![path])
+    }
+
+    #[test]
+    fn finds_only_js_files() {
+        let dir = tempdir().unwrap();
+
+        let js_path = dir.path().join("sample.js");
+        let js_content = "console.log('hello world!')";
+        fs::write(&js_path, js_content).unwrap();
+
+        let css_path = dir.path().join("decorate.css");
+        let css_content = "//i am a css file";
+        fs::write(&css_path, css_content).unwrap();
+
+        let dir_files = find_files(dir.path()).unwrap();
+        assert_eq!(dir_files, vec![js_path])
+    }
+
+    #[test]
+    fn finds_js_cjs_mjs_files() {
+        let dir = tempdir().unwrap();
+
+        let js_path = dir.path().join("sample.js");
+        fs::write(&js_path, "js_content").unwrap();
+
+        let cjs_path = dir.path().join("test1.cjs");
+        fs::write(&cjs_path, "cjs_content").unwrap();
+
+        let mjs_path = dir.path().join("test2.mjs");
+        fs::write(&mjs_path, "mjs_content").unwrap();
+
+        let css_path = dir.path().join("decorate.css");
+        fs::write(&css_path, "css_content").unwrap();
+
+        let mut expected_files = vec![js_path, cjs_path, mjs_path];
+        expected_files.sort();
+
+        let mut dir_files = find_files(dir.path()).unwrap();
+        dir_files.sort();
+
+        assert_eq!(dir_files, expected_files);
+    }
+
+    #[test]
+    fn does_not_panic_on_no_extension_files() {
+        let dir = tempdir().unwrap();
+
+        let js_path = dir.path().join("sample.js");
+        fs::write(&js_path, "js_content").unwrap();
+
+        let no_ext_path = dir.path().join(".gitignore");
+        fs::write(&no_ext_path, "nb_ext_content").unwrap();
+
+        let dir_files = find_files(dir.path()).unwrap();
+        assert_eq!(dir_files, vec![js_path]);
+    }
+}
