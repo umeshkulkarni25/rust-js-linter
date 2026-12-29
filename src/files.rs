@@ -33,7 +33,7 @@ pub fn find_files(root_dir: &Path) -> Result<Vec<PathBuf>, Error> {
                 }
 
                 dirs_to_search.push(file_path);
-            } else {
+            } else if file_type.is_file() {
                 let is_valid_file = EXPECTED_EXTENSIONS
                     .iter()
                     .any(|&ext| Some(OsStr::new(ext)) == file_path.extension());
@@ -188,5 +188,26 @@ mod tests {
         let dir_files = find_files(dir.path()).unwrap();
 
         assert_eq!(dir_files, expected_files);
+    }
+
+    #[test]
+    fn doesnt_follow_symlink() {
+        let dir = tempdir().unwrap();
+
+        let js_path = dir.path().join("sample.js");
+        fs::write(&js_path, "js_content").unwrap();
+
+        let sub_dir_path = dir.path().join("sub-dir");
+        fs::create_dir(&sub_dir_path).unwrap();
+
+        #[cfg(windows)]
+        std::os::windows::fs::symlink_file(js_path, sub_dir_path.join("symlink.js")).unwrap();
+
+        #[cfg(unix)]
+        std::os::unix::fs::symlink_file(js_path, sub_dir_path.join("symlink.js")).unwrap();
+
+        let dir_files = find_files(sub_dir_path.as_path()).unwrap();
+
+        assert_eq!(dir_files, vec![] as Vec<PathBuf>);
     }
 }
