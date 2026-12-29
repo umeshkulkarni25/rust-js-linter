@@ -18,15 +18,31 @@ fn is_valid_file(file_path: &Path) -> bool {
         .any(|&ext| Some(OsStr::new(ext)) == file_path.extension())
 }
 
-pub fn find_files(root: &Path) -> Result<Vec<PathBuf>, Error> {
+#[derive(Debug)]
+pub struct ExtractionError {
+    pub file_path: PathBuf,
+    pub error_message: Error,
+}
+
+#[derive(Debug)]
+pub struct FileExtractionReport {
+    pub valid_files: Vec<PathBuf>,
+    pub failures: Vec<ExtractionError>,
+}
+
+pub fn find_files(root: &Path) -> Result<FileExtractionReport, Error> {
     let mut dirs_to_search = vec![root.to_path_buf()];
-    let mut file_paths: Vec<PathBuf> = vec![];
+    let mut valid_files: Vec<PathBuf> = vec![];
+    let failures: Vec<ExtractionError> = vec![];
 
     if root.is_file() {
         if is_valid_file(root) {
-            file_paths.push(root.to_path_buf());
+            valid_files.push(root.to_path_buf());
         }
-        return Ok(file_paths);
+        return Ok(FileExtractionReport {
+            valid_files,
+            failures,
+        });
     }
 
     while let Some(dir) = dirs_to_search.pop() {
@@ -47,12 +63,15 @@ pub fn find_files(root: &Path) -> Result<Vec<PathBuf>, Error> {
 
                 dirs_to_search.push(file_path);
             } else if file_type.is_file() && is_valid_file(&file_path) {
-                file_paths.push(file_path);
+                valid_files.push(file_path);
             }
         }
     }
 
-    Ok(file_paths)
+    Ok(FileExtractionReport {
+        valid_files,
+        failures,
+    })
 }
 
 #[cfg(test)]
@@ -91,8 +110,8 @@ mod tests {
 
         fs::write(&path, "console.log('hello world!')").unwrap();
 
-        let dir_files = find_files(dir.path()).unwrap();
-        assert_eq!(dir_files, vec![path])
+        let report = find_files(dir.path()).unwrap();
+        assert_eq!(report.valid_files, vec![path])
     }
 
     #[test]
@@ -107,8 +126,8 @@ mod tests {
         let css_content = "//i am a css file";
         fs::write(&css_path, css_content).unwrap();
 
-        let dir_files = find_files(dir.path()).unwrap();
-        assert_eq!(dir_files, vec![js_path])
+        let report = find_files(dir.path()).unwrap();
+        assert_eq!(report.valid_files, vec![js_path])
     }
 
     #[test]
@@ -130,10 +149,10 @@ mod tests {
         let mut expected_files = vec![js_path, cjs_path, mjs_path];
         expected_files.sort();
 
-        let mut dir_files = find_files(dir.path()).unwrap();
-        dir_files.sort();
+        let mut report = find_files(dir.path()).unwrap();
+        report.valid_files.sort();
 
-        assert_eq!(dir_files, expected_files);
+        assert_eq!(report.valid_files, expected_files);
     }
 
     #[test]
@@ -146,8 +165,8 @@ mod tests {
         let no_ext_path = dir.path().join(".gitignore");
         fs::write(&no_ext_path, "nb_ext_content").unwrap();
 
-        let dir_files = find_files(dir.path()).unwrap();
-        assert_eq!(dir_files, vec![js_path]);
+        let report = find_files(dir.path()).unwrap();
+        assert_eq!(report.valid_files, vec![js_path]);
     }
 
     #[test]
@@ -166,10 +185,10 @@ mod tests {
         let mut expected_files = vec![js_path, nested_js_path];
         expected_files.sort();
 
-        let mut dir_files = find_files(dir.path()).unwrap();
-        dir_files.sort();
+        let mut report = find_files(dir.path()).unwrap();
+        report.valid_files.sort();
 
-        assert_eq!(dir_files, expected_files);
+        assert_eq!(report.valid_files, expected_files);
     }
 
     #[test]
@@ -192,9 +211,9 @@ mod tests {
         fs::write(&dot_git_file_path, "git_sample_content").unwrap();
 
         let expected_files = vec![js_path];
-        let dir_files = find_files(dir.path()).unwrap();
+        let report = find_files(dir.path()).unwrap();
 
-        assert_eq!(dir_files, expected_files);
+        assert_eq!(report.valid_files, expected_files);
     }
 
     #[test]
@@ -213,9 +232,9 @@ mod tests {
         #[cfg(unix)]
         std::os::unix::fs::symlink(js_path, sub_dir_path.join("symlink.js")).unwrap();
 
-        let dir_files = find_files(sub_dir_path.as_path()).unwrap();
+        let report = find_files(sub_dir_path.as_path()).unwrap();
 
-        assert_eq!(dir_files, vec![] as Vec<PathBuf>);
+        assert_eq!(report.valid_files, vec![] as Vec<PathBuf>);
     }
 
     #[test]
@@ -224,8 +243,8 @@ mod tests {
         let path = dir.path().join("sample.js");
         fs::write(&path, "console.log('hello world!')").unwrap();
 
-        let dir_files = find_files(&path.to_path_buf()).unwrap();
-        assert_eq!(dir_files, vec![path])
+        let report = find_files(&path.to_path_buf()).unwrap();
+        assert_eq!(report.valid_files, vec![path])
     }
 
     #[test]
@@ -234,7 +253,7 @@ mod tests {
         let path = dir.path().join("sample.css");
         fs::write(&path, "").unwrap();
 
-        let dir_files = find_files(&path.to_path_buf()).unwrap();
-        assert_eq!(dir_files, vec![] as Vec<PathBuf>)
+        let report = find_files(&path.to_path_buf()).unwrap();
+        assert_eq!(report.valid_files, vec![] as Vec<PathBuf>)
     }
 }
