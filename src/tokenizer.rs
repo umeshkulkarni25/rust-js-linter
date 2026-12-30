@@ -19,11 +19,13 @@ pub struct Token<'a> {
 enum State {
     Empty,
     Accumulating { start: usize, kind: TokenKind },
+    DeliberateBreak { start: usize, kind: TokenKind },
 }
 
 #[derive(Debug, PartialEq)]
 pub enum TokenizeError {
     UnexpectedChar { character: char, offset: usize },
+    UnterminatedString { character: char, offset: usize },
 }
 
 pub fn tokenize<'a>(content: &'a str) -> Result<Vec<Token<'a>>, TokenizeError> {
@@ -31,9 +33,20 @@ pub fn tokenize<'a>(content: &'a str) -> Result<Vec<Token<'a>>, TokenizeError> {
     let mut state = State::Empty;
 
     for (i, ch) in content.char_indices() {
-        if let State::Accumulating { start, kind } = state
-            && !can_continue(&ch, &kind)
-        {
+        if let State::Accumulating { start, kind } = state {
+            if !can_continue(&ch, &kind) {
+                tokens.push(Token {
+                    value: &content[start..i],
+                    kind,
+                });
+
+                state = State::Empty;
+            }
+
+            if ch == '"' && kind == TokenKind::String {
+                state = State::DeliberateBreak { start, kind }
+            }
+        } else if let State::DeliberateBreak { start, kind } = state {
             tokens.push(Token {
                 value: &content[start..i],
                 kind,
@@ -59,6 +72,17 @@ pub fn tokenize<'a>(content: &'a str) -> Result<Vec<Token<'a>>, TokenizeError> {
     }
 
     if let State::Accumulating { start, kind } = state {
+        if kind == TokenKind::String {
+            return Err(TokenizeError::UnterminatedString {
+                character: '"',
+                offset: start,
+            });
+        }
+        tokens.push(Token {
+            value: &content[start..],
+            kind,
+        });
+    } else if let State::DeliberateBreak { start, kind } = state {
         tokens.push(Token {
             value: &content[start..],
             kind,
@@ -75,6 +99,8 @@ fn find_token_kind(&c: &char) -> Option<TokenKind> {
         return Some(TokenKind::Skip);
     } else if matches!(c, '.' | '(' | ')') {
         return Some(TokenKind::Punctuator);
+    } else if c == '"' {
+        return Some(TokenKind::String);
     }
     None
 }
@@ -82,6 +108,7 @@ fn find_token_kind(&c: &char) -> Option<TokenKind> {
 fn can_continue(&c: &char, token_kind: &TokenKind) -> bool {
     match token_kind {
         TokenKind::Identifier => c == '_' || c == '$' || c.is_alphanumeric(),
+        TokenKind::String => true,
         _ => false,
     }
 }
@@ -183,5 +210,81 @@ mod tests {
         ];
 
         assert_eq!(tokens, expected_tokens);
+    }
+
+    #[test]
+    fn tokenizes_strings_correctly() {
+        let content = r#""hi""#;
+        let tokens = tokenize(content).unwrap();
+
+        let expected_tokens: Vec<Token> = vec![Token {
+            value: r#""hi""#,
+            kind: TokenKind::String,
+        }];
+
+        assert_eq!(tokens, expected_tokens)
+    }
+
+    #[test]
+    fn tokenizes_strings_with_spaces() {
+        let content = r#""a( b""#;
+        let tokens = tokenize(content).unwrap();
+
+        let expected_tokens: Vec<Token> = vec![Token {
+            value: r#""a( b""#,
+            kind: TokenKind::String,
+        }];
+
+        assert_eq!(tokens, expected_tokens)
+    }
+
+    #[test]
+    fn tokenizes_console_log_correctly() {
+        let content = "console.log(\"hi\")";
+        let tokens = tokenize(content).unwrap();
+
+        let expected_tokens: Vec<Token> = vec![
+            Token {
+                value: "console",
+                kind: TokenKind::Identifier,
+            },
+            Token {
+                value: ".",
+                kind: TokenKind::Punctuator,
+            },
+            Token {
+                value: "log",
+                kind: TokenKind::Identifier,
+            },
+            Token {
+                value: "(",
+                kind: TokenKind::Punctuator,
+            },
+            Token {
+                value: r#""hi""#,
+                kind: TokenKind::String,
+            },
+            Token {
+                value: ")",
+                kind: TokenKind::Punctuator,
+            },
+        ];
+
+        assert_eq!(tokens, expected_tokens);
+    }
+
+    #[test]
+    fn throws_error_on_unclosed_string() {
+        let content = r#""hi"#;
+
+        let err = tokenize(content).unwrap_err();
+
+        assert_eq!(
+            err,
+            TokenizeError::UnterminatedString {
+                character: '"',
+                offset: 0
+            }
+        );
     }
 }
