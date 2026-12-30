@@ -19,13 +19,13 @@ pub struct Token<'a> {
 enum State {
     Empty,
     Accumulating { start: usize, kind: TokenKind },
-    DeliberateBreak { start: usize, kind: TokenKind },
+    Complete { start: usize, kind: TokenKind },
 }
 
 #[derive(Debug, PartialEq)]
 pub enum TokenizeError {
     UnexpectedChar { character: char, offset: usize },
-    UnterminatedString { character: char, offset: usize },
+    UnterminatedString { offset: usize },
 }
 
 pub fn tokenize<'a>(content: &'a str) -> Result<Vec<Token<'a>>, TokenizeError> {
@@ -44,9 +44,9 @@ pub fn tokenize<'a>(content: &'a str) -> Result<Vec<Token<'a>>, TokenizeError> {
             }
 
             if ch == '"' && kind == TokenKind::String {
-                state = State::DeliberateBreak { start, kind }
+                state = State::Complete { start, kind }
             }
-        } else if let State::DeliberateBreak { start, kind } = state {
+        } else if let State::Complete { start, kind } = state {
             tokens.push(Token {
                 value: &content[start..i],
                 kind,
@@ -71,18 +71,11 @@ pub fn tokenize<'a>(content: &'a str) -> Result<Vec<Token<'a>>, TokenizeError> {
         }
     }
 
-    if let State::Accumulating { start, kind } = state {
-        if kind == TokenKind::String {
-            return Err(TokenizeError::UnterminatedString {
-                character: '"',
-                offset: start,
-            });
-        }
-        tokens.push(Token {
-            value: &content[start..],
-            kind,
-        });
-    } else if let State::DeliberateBreak { start, kind } = state {
+    if let State::Accumulating { start, kind } = state
+        && kind == TokenKind::String
+    {
+        return Err(TokenizeError::UnterminatedString { offset: start });
+    } else if let State::Complete { start, kind } | State::Accumulating { start, kind } = state {
         tokens.push(Token {
             value: &content[start..],
             kind,
@@ -279,12 +272,6 @@ mod tests {
 
         let err = tokenize(content).unwrap_err();
 
-        assert_eq!(
-            err,
-            TokenizeError::UnterminatedString {
-                character: '"',
-                offset: 0
-            }
-        );
+        assert_eq!(err, TokenizeError::UnterminatedString { offset: 0 });
     }
 }
