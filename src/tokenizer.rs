@@ -71,7 +71,7 @@ pub fn tokenize<'a>(content: &'a str) -> Result<Vec<Token<'a>>, TokenizeError> {
 fn find_token_kind(&c: &char) -> Option<TokenKind> {
     if c == '_' || c == '$' || c.is_alphabetic() {
         return Some(TokenKind::Identifier);
-    } else if c == ' ' {
+    } else if c.is_whitespace() {
         return Some(TokenKind::Skip);
     }
     None
@@ -131,5 +131,24 @@ mod tests {
                 offset: 2
             }
         )
+    }
+
+    #[test]
+    fn skips_all_whitespace() {
+        let content = "a \n\r\t b";
+        let tokens = tokenize(content).unwrap();
+
+        let expected_tokens: Vec<Token> = vec![
+            Token {
+                value: "a",
+                kind: TokenKind::Identifier,
+            },
+            Token {
+                value: "b",
+                kind: TokenKind::Identifier,
+            },
+        ];
+
+        assert_eq!(tokens, expected_tokens);
     }
 }
