@@ -73,6 +73,8 @@ fn find_token_kind(&c: &char) -> Option<TokenKind> {
         return Some(TokenKind::Identifier);
     } else if c.is_whitespace() {
         return Some(TokenKind::Skip);
+    } else if matches!(c, '.' | '(' | ')') {
+        return Some(TokenKind::Punctuator);
     }
     None
 }
@@ -146,6 +148,37 @@ mod tests {
             Token {
                 value: "b",
                 kind: TokenKind::Identifier,
+            },
+        ];
+
+        assert_eq!(tokens, expected_tokens);
+    }
+
+    #[test]
+    fn tokenizes_punctuators_correctly() {
+        let content = "console.log()";
+        let tokens = tokenize(content).unwrap();
+
+        let expected_tokens: Vec<Token> = vec![
+            Token {
+                value: "console",
+                kind: TokenKind::Identifier,
+            },
+            Token {
+                value: ".",
+                kind: TokenKind::Punctuator,
+            },
+            Token {
+                value: "log",
+                kind: TokenKind::Identifier,
+            },
+            Token {
+                value: "(",
+                kind: TokenKind::Punctuator,
+            },
+            Token {
+                value: ")",
+                kind: TokenKind::Punctuator,
             },
         ];
 
