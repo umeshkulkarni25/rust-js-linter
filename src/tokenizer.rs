@@ -90,7 +90,7 @@ fn find_token_kind(&c: &char) -> Option<TokenKind> {
         return Some(TokenKind::Identifier);
     } else if c.is_whitespace() {
         return Some(TokenKind::Skip);
-    } else if matches!(c, '.' | '(' | ')') {
+    } else if matches!(c, '.' | '(' | ')' | '{' | '}' | '[' | ']' | ';' | ',') {
         return Some(TokenKind::Punctuator);
     } else if c == '"' {
         return Some(TokenKind::String);
@@ -201,6 +201,22 @@ mod tests {
                 kind: TokenKind::Punctuator,
             },
         ];
+
+        assert_eq!(tokens, expected_tokens);
+    }
+
+    #[test]
+    fn tokenizes_separators_and_brackets() {
+        let content = "{}[];,";
+        let tokens = tokenize(content).unwrap();
+
+        let expected_tokens: Vec<Token> = ["{", "}", "[", "]", ";", ","]
+            .into_iter()
+            .map(|value| Token {
+                value,
+                kind: TokenKind::Punctuator,
+            })
+            .collect();
 
         assert_eq!(tokens, expected_tokens);
     }
