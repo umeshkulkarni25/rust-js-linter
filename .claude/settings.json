@@ -1,5 +1,5 @@
 {
   "permissions": {
-    "deny": ["Edit(/src/**)", "Edit(/tests/**)"]
+    "deny": ["Edit(/tests/**)"]
   }
 }
