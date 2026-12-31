@@ -20,6 +20,7 @@ enum State {
     Empty,
     Accumulating { start: usize, kind: TokenKind },
     Complete { start: usize, kind: TokenKind },
+    Escape { start: usize },
 }
 
 #[derive(Debug, PartialEq)]
@@ -33,8 +34,30 @@ pub fn tokenize<'a>(content: &'a str) -> Result<Vec<Token<'a>>, TokenizeError> {
     let mut state = State::Empty;
 
     for (i, ch) in content.char_indices() {
-        if let State::Accumulating { start, kind } = state {
-            if !can_continue(&ch, &kind) {
+        match state {
+            State::Escape { start } => {
+                state = State::Accumulating {
+                    start,
+                    kind: TokenKind::String,
+                };
+            }
+
+            State::Accumulating { start, kind } => {
+                if ch == '\\' && kind == TokenKind::String {
+                    state = State::Escape { start }
+                } else if !can_continue(&ch, &kind) {
+                    tokens.push(Token {
+                        value: &content[start..i],
+                        kind,
+                    });
+
+                    state = State::Empty;
+                } else if ch == '"' && kind == TokenKind::String {
+                    state = State::Complete { start, kind }
+                }
+            }
+
+            State::Complete { start, kind } => {
                 tokens.push(Token {
                     value: &content[start..i],
                     kind,
@@ -43,16 +66,7 @@ pub fn tokenize<'a>(content: &'a str) -> Result<Vec<Token<'a>>, TokenizeError> {
                 state = State::Empty;
             }
 
-            if ch == '"' && kind == TokenKind::String {
-                state = State::Complete { start, kind }
-            }
-        } else if let State::Complete { start, kind } = state {
-            tokens.push(Token {
-                value: &content[start..i],
-                kind,
-            });
-
-            state = State::Empty;
+            _ => {}
         }
 
         if State::Empty == state {
@@ -71,17 +85,31 @@ pub fn tokenize<'a>(content: &'a str) -> Result<Vec<Token<'a>>, TokenizeError> {
         }
     }
 
-    if let State::Accumulating { start, kind } = state
-        && kind == TokenKind::String
-    {
-        return Err(TokenizeError::UnterminatedString { offset: start });
-    } else if let State::Complete { start, kind } | State::Accumulating { start, kind } = state {
-        tokens.push(Token {
-            value: &content[start..],
-            kind,
-        });
-    }
+    match state {
+        State::Accumulating { start, kind } => {
+            if kind == TokenKind::String {
+                return Err(TokenizeError::UnterminatedString { offset: start });
+            } else {
+                tokens.push(Token {
+                    value: &content[start..],
+                    kind,
+                });
+            }
+        }
 
+        State::Complete { start, kind } => {
+            tokens.push(Token {
+                value: &content[start..],
+                kind,
+            });
+        }
+
+        State::Escape { start } => {
+            return Err(TokenizeError::UnterminatedString { offset: start });
+        }
+
+        _ => {}
+    };
     Ok(tokens)
 }
 
@@ -245,6 +273,48 @@ mod tests {
         }];
 
         assert_eq!(tokens, expected_tokens)
+    }
+
+    #[test]
+    fn escaped_quote_does_not_end_string() {
+        let content = r#""a\"b""#;
+        let tokens = tokenize(content).unwrap();
+
+        let expected_tokens: Vec<Token> = vec![Token {
+            value: r#""a\"b""#,
+            kind: TokenKind::String,
+        }];
+
+        assert_eq!(tokens, expected_tokens);
+    }
+
+    #[test]
+    fn quote_after_escaped_backslash_ends_string() {
+        let content = r#""a\\""#;
+        let tokens = tokenize(content).unwrap();
+
+        let expected_tokens: Vec<Token> = vec![Token {
+            value: r#""a\\""#,
+            kind: TokenKind::String,
+        }];
+
+        assert_eq!(tokens, expected_tokens);
+    }
+
+    #[test]
+    fn throws_error_when_only_closing_quote_is_escaped() {
+        let content = r#""a\""#;
+        let err = tokenize(content).unwrap_err();
+
+        assert_eq!(err, TokenizeError::UnterminatedString { offset: 0 });
+    }
+
+    #[test]
+    fn throws_error_when_input_ends_after_backslash() {
+        let content = r#""a\"#;
+        let err = tokenize(content).unwrap_err();
+
+        assert_eq!(err, TokenizeError::UnterminatedString { offset: 0 });
     }
 
     #[test]
